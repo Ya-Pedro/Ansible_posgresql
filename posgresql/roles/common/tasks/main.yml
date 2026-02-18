@@ -1,0 +1,46 @@
+- name: Отключить SELinux
+  shell: setenforce 0
+  ignore_errors: yes
+
+- name: Подготовка диска и папок
+  block:
+    - name: Создать таблицу разделов
+      parted:
+        device: "/dev/vdb"
+        number: 1
+        state: present
+        label: gpt
+
+    - name: Создать файловую систему
+      filesystem:
+        fstype: xfs
+        dev: "/dev/vdb1"
+
+    - name: Создать директорию данных
+      file:
+        path: "/pg_data/16"
+        state: directory
+        mode: '0700'
+        owner: postgres
+        group: postgres
+
+    - name: Примонтировать диск
+      mount:
+        path: "/pg_data/16"
+        src: "/dev/vdb1"
+        fstype: xfs
+        state: mounted
+
+- name: Установка PostgreSQL 16
+  dnf:
+    name:
+      - postgresql16
+      - postgresql16-server
+      - postgresql16-contrib
+    state: present
+
+- name: Исправить права на дерево каталогов
+  shell: |
+    chown postgres:postgres /pg_data /pg_data/16
+    chmod 755 /pg_data
+    chmod 700 /pg_data/16

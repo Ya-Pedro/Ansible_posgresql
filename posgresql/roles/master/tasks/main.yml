@@ -1,0 +1,48 @@
+- name: Инициализация БД (если не сделана)
+  become_user: postgres
+  shell: "[ -f /pg_data/16/PG_VERSION ] || /usr/pgsql-16/bin/initdb -D /pg_data/16"
+
+- name: Настройка системного юнита
+  lineinfile:
+    path: /usr/lib/systemd/system/postgresql-16.service
+    regexp: '^Environment=PGDATA='
+    line: "Environment=PGDATA=/pg_data/16"
+
+- name: Конфигурация postgresql.conf (WAL и логи)
+  blockinfile:
+    path: "/pg_data/16/postgresql.conf"
+    block: |
+      shared_preload_libraries = 'pg_stat_statements,pg_trgm'
+      pg_stat_statements.track = all
+      logging_collector = on
+      log_statement = 'all'
+      track_io_timing = on
+      listen_addresses = '*'
+      wal_level = logical
+      max_replication_slots = 10
+      max_wal_senders = 10
+
+- name: Настройка доступа в pg_hba.conf
+  blockinfile:
+    path: "/pg_data/16/pg_hba.conf"
+    block: |
+      host    all             all             0.0.0.0/0               md5
+      host    replication     replicator      0.0.0.0/0               md5
+
+- name: Перезапуск и включение службы PostgreSQL
+  systemd:
+    name: postgresql-16
+    state: restarted
+    enabled: yes
+    daemon_reload: yes
+
+- name: Создание базы, пользователей и расширений
+  become_user: postgres
+  vars:
+    ansible_remote_tmp: /tmp
+  shell: |
+    psql -c "CREATE DATABASE bench;" || true
+    psql -c "CREATE USER pgbench WITH ENCRYPTED PASSWORD '12345678';" || true
+    psql -c "GRANT ALL PRIVILEGES ON DATABASE bench TO pgbench;"
+    psql -c "CREATE USER replicator WITH REPLICATION ENCRYPTED PASSWORD 'replpass';" || true
+    psql -d bench -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;"

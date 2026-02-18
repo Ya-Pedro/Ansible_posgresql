@@ -1,0 +1,21 @@
+- name: Остановить инстанс перед бэкапом
+  systemd:
+    name: postgresql-16
+    state: stopped
+
+- name: Очистить содержимое папки данных (без удаления самой папки)
+  shell: "find /pg_data/16/ -mindepth 1 -delete"
+
+- name: Сделать pg_basebackup с Мастера
+  become_user: postgres
+  vars:
+    ansible_remote_tmp: /tmp
+  shell: |
+    export PGPASSWORD='replpass'
+    /usr/pgsql-16/bin/pg_basebackup -h 192.168.122.57 -D /pg_data/16 -U replicator -P -R -X stream
+
+- name: Запустить физическую реплику
+  systemd:
+    name: postgresql-16
+    state: started
+    enabled: yes

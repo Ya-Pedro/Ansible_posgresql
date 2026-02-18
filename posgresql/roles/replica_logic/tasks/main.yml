@@ -1,0 +1,24 @@
+- name: Создать папку для второго инстанса (Логика)
+  file:
+    path: "/pg_data/16-one-base"
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: '0700'
+
+- name: Инициализация второго инстанса
+  become_user: postgres
+  vars:
+    ansible_remote_tmp: /tmp
+  shell: "[ -f /pg_data/16-one-base/PG_VERSION ] || /usr/pgsql-16/bin/initdb -D /pg_data/16-one-base"
+
+- name: Настройка порта 5433 в конфиге
+  lineinfile:
+    path: "/pg_data/16-one-base/postgresql.conf"
+    regexp: "^#?port ="
+    line: "port = 5433"
+
+- name: Запуск второго инстанса через pg_ctl
+  become_user: postgres
+  shell: "/usr/pgsql-16/bin/pg_ctl -D /pg_data/16-one-base -l /pg_data/16-one-base/logfile start"
+  ignore_errors: yes
